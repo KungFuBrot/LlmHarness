@@ -1,6 +1,8 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/Harness.Cli/Harness.Cli.csproj" />
     <Project Path="src/Harness.Core/Harness.Core.csproj" />
+    <Project Path="src/Harness.Providers.Anthropic/Harness.Providers.Anthropic.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Harness.Tests/Harness.Tests.csproj" />

@@ -4,7 +4,8 @@
 Sprachmodell einen Agenten macht: Werkzeuge anbieten, Aufrufe ausführen, Ergebnisse zurückgeben,
 Kontext verwalten, Freigaben einholen und alles nachvollziehbar protokollieren.
 
-> Status: **Grundgerüst (M0)**. Agentenschleife, Werkzeug- und Freigabemodell sowie Tests stehen. Der erste echte Provider folgt.
+> Status: **M1, Schritt 1**. Agentenschleife, Werkzeug- und Freigabemodell sowie Tests stehen (M0).
+> Ein erster Anthropic-Provider kann eine Textfrage stellen und die Antwort ausgeben (noch ohne Werkzeuge).
 > Referenzprojekt. Ziel ist, die Mechanik selbst zu bauen und zu verstehen, statt ein Framework zu benutzen.
 
 ## Stand
@@ -89,6 +90,12 @@ Jeder Schritt erscheint als Ereignis im Strom von `RunAsync`: `AssistantMessageE
 
 ```bash
 dotnet test
+```
+
+Hello World mit einem echten Modell (braucht die Umgebungsvariable `ANTHROPIC_API_KEY`):
+
+```bash
+dotnet run --project src/Harness.Cli -- "Sag Hallo auf Deutsch"
 ```
 
 ## Roadmap

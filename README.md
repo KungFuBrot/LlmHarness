@@ -1,125 +1,125 @@
 # LlmHarness
 
-**Eine eigene Agenten-Harness für Sprachmodelle, in C# / .NET 10.** Gemeint ist die Schicht, die aus einem
-Sprachmodell einen Agenten macht: Werkzeuge anbieten, Aufrufe ausführen, Ergebnisse zurückgeben,
-Kontext verwalten, Freigaben einholen und alles nachvollziehbar protokollieren.
+**My own agent harness for language models, in C# / .NET 10.** That means the layer that turns a
+language model into an agent: offering tools, executing calls, returning results,
+managing context, asking for permission and logging everything traceably.
 
-> Status: **M1, Schritt 1**. Agentenschleife, Werkzeug- und Freigabemodell sowie Tests stehen (M0).
-> Ein erster Anthropic-Provider kann eine Textfrage stellen und die Antwort ausgeben (noch ohne Werkzeuge).
-> Referenzprojekt. Ziel ist, die Mechanik selbst zu bauen und zu verstehen, statt ein Framework zu benutzen.
+> Status: **M1, step 1**. Agent loop, tool and permission model and tests are in place (M0).
+> A first Anthropic provider can ask a text question and print the answer (no tools yet).
+> Reference project. The goal is to build and understand the mechanics myself instead of using a framework.
 
-## Stand
+## Progress
 
-| Bereich | Stand |
+| Area | State |
 |---|---|
-| Fertig | M0: Nachrichtenmodell, `AgentLoop`, Schnittstellen für Anbieter, Werkzeuge und Freigaben |
-| Umfang | 339 Zeilen C#: 200 im Kern (`src/Harness.Core`), 139 in den Tests |
-| Tests | 5 xUnit-Tests gegen einen geskripteten Provider, Build und Test in GitHub Actions |
-| Als Nächstes | M1: erster echter Provider (Anthropic), Streaming, Konsolen-Client |
+| Done | M0: message model, `AgentLoop`, interfaces for providers, tools and permissions |
+| Size (M0) | 339 lines of C#: 200 in the core (`src/Harness.Core`), 139 in the tests |
+| Tests | 5 xUnit tests against a scripted provider, build and test in GitHub Actions |
+| Next | Rest of M1: streaming, stop reasons, console client |
 
 ```mermaid
 flowchart LR
-    m0["M0<br/>Grundgerüst"] --> m1["M1<br/>Erster Provider"] --> m2["M2<br/>Werkzeuge und Freigaben"] --> m3["M3<br/>Kontext"] --> m4["M4<br/>Nachvollziehbarkeit"] --> m5["M5<br/>Mehrere Agenten"]
-    class m0 fertig
-    class m1,m2,m3,m4,m5 geplant
-    classDef fertig fill:#00a86b,stroke:#000,color:#000
-    classDef geplant fill:#fff,stroke:#666,stroke-dasharray:5 4,color:#333
+    m0["M0<br/>Foundation"] --> m1["M1<br/>First provider"] --> m2["M2<br/>Tools and permissions"] --> m3["M3<br/>Context"] --> m4["M4<br/>Observability"] --> m5["M5<br/>Multiple agents"]
+    class m0 done
+    class m1,m2,m3,m4,m5 planned
+    classDef done fill:#00a86b,stroke:#000,color:#000
+    classDef planned fill:#fff,stroke:#666,stroke-dasharray:5 4,color:#333
 ```
 
-Grün: fertig. Gestrichelt: geplant.
+Green: done. Dashed: planned.
 
-## Aufbau
+## Architecture
 
 ```
               ┌──────────── AgentLoop ─────────────┐
- Nutzer ──►   │  Modell fragen ──► Werkzeugaufrufe │ ──► Ereignisse (CLI, Logs, Tracing)
-              │       ▲              │  Freigabe?   │
-              │       └── Ergebnisse ◄┘  ausführen   │
+ User    ──►  │  ask model   ──►   tool calls      │ ──► events (CLI, logs, tracing)
+              │       ▲              │ permission? │
+              │       └─── results ◄─┘  execute    │
               └──────────────┬─────────────────────┘
                              │ ILlmProvider
-               Anthropic · weitere Anbieter · ScriptedProvider (Tests)
+               Anthropic · other providers · ScriptedProvider (tests)
 ```
 
-- **Provider-neutral:** Die Schleife kennt nur `ILlmProvider`. Anbieter-Adapter sind eigene Projekte.
-- **Nur anhängen:** Der Verlauf wird fortgeschrieben, nie umgeschrieben. Das ist wichtig für Prompt-Caching und nachvollziehbare Läufe.
-- **Parallele Werkzeugaufrufe:** Alle Aufrufe eines Zuges laufen gleichzeitig, ihre Ergebnisse gehen in einer Nachricht zurück.
-- **Fehler sind Ergebnisse:** Unbekannte Werkzeuge, Ausnahmen und verweigerte Freigaben gehen als `IsError` an das Modell zurück, statt den Lauf abzubrechen.
-- **Grenzen:** `MaxTurns` verhindert endlose Schleifen.
+- **Provider-neutral:** The loop only knows `ILlmProvider`. Provider adapters are separate projects.
+- **Append only:** The history is extended, never rewritten. This matters for prompt caching and traceable runs.
+- **Parallel tool calls:** All calls of a turn run at the same time, their results go back in one message.
+- **Errors are results:** Unknown tools, exceptions and denied permissions go back to the model as `IsError` instead of aborting the run.
+- **Limits:** `MaxTurns` prevents endless loops.
 
-### Ablauf eines Laufs
+### Flow of a run
 
 ```mermaid
 flowchart TD
-    start(["Nutzer-Nachricht"]) --> ask["Modell fragen<br/>ILlmProvider"]
-    ask --> calls{"Werkzeugaufrufe?<br/>StopReason ToolUse"}
-    calls -->|nein| done(["Fertig<br/>RunFinishedEvent"])
-    calls -->|ja| perm{"Freigabe?<br/>IPermissionPolicy"}
-    perm -->|erlaubt| run["Alle Aufrufe parallel ausführen<br/>ITool, Task.WhenAll"]
-    perm -->|verweigert| err["Fehlerergebnis<br/>IsError"]
-    run -->|"unbekannt oder Ausnahme"| err
-    run --> append["Ergebnisse als eine Nachricht anhängen"]
+    start(["User message"]) --> ask["Ask model<br/>ILlmProvider"]
+    ask --> calls{"Tool calls?<br/>StopReason ToolUse"}
+    calls -->|no| done(["Finished<br/>RunFinishedEvent"])
+    calls -->|yes| perm{"Permitted?<br/>IPermissionPolicy"}
+    perm -->|allowed| run["Run all calls in parallel<br/>ITool, Task.WhenAll"]
+    perm -->|denied| err["Error result<br/>IsError"]
+    run -->|"unknown or exception"| err
+    run --> append["Append results as one message"]
     err --> append
-    append -->|"nächster Zug, höchstens MaxTurns (25)"| ask
-    append -.->|"MaxTurns erreicht"| abort(["Abbruch<br/>RunAbortedEvent"])
+    append -->|"next turn, at most MaxTurns (25)"| ask
+    append -.->|"MaxTurns reached"| abort(["Abort<br/>RunAbortedEvent"])
 ```
 
-Jeder Schritt erscheint als Ereignis im Strom von `RunAsync`: `AssistantMessageEvent`, `ToolCalledEvent`,
-`ToolFinishedEvent` und am Ende `RunFinishedEvent` oder `RunAbortedEvent`, jeweils mit dem Tokenverbrauch.
+Every step appears as an event in the `RunAsync` stream: `AssistantMessageEvent`, `ToolCalledEvent`,
+`ToolFinishedEvent` and finally `RunFinishedEvent` or `RunAbortedEvent`, each with the token usage.
 
-### Dateien
+### Files
 
-| Pfad | Inhalt |
+| Path | Content |
 |---|---|
-| `src/Harness.Core/Messages.cs` | Nachrichtenmodell: `TextPart`, `ToolCallPart`, `ToolResultPart`, `StopReason`, `Usage` |
+| `src/Harness.Core/Messages.cs` | Message model: `TextPart`, `ToolCallPart`, `ToolResultPart`, `StopReason`, `Usage` |
 | `src/Harness.Core/Abstractions.cs` | `ILlmProvider`, `ITool`, `IPermissionPolicy`, `ToolResult` |
-| `src/Harness.Core/AgentLoop.cs` | Die Schleife, `AgentOptions` und die Ereignistypen |
-| `tests/Harness.Tests/AgentLoopTests.cs` | Tests mit `ScriptedProvider` |
-| `docs/roadmap.md` | Meilensteine M0 bis M5 |
+| `src/Harness.Core/AgentLoop.cs` | The loop, `AgentOptions` and the event types |
+| `tests/Harness.Tests/AgentLoopTests.cs` | Tests with `ScriptedProvider` |
+| `docs/roadmap.md` | Milestones M0 to M5 (German) |
 
 ## Tests
 
-| Test | Prüft |
+| Test | Checks |
 |---|---|
-| `Executes_tool_and_feeds_result_back` | Werkzeug wird ausgeführt, das Ergebnis geht ans Modell zurück |
-| `Parallel_calls_are_answered_in_one_message` | Parallele Aufrufe werden in einer Nachricht beantwortet |
-| `Unknown_tool_and_exceptions_become_error_results` | Unbekannte Werkzeuge und Ausnahmen werden zu Fehlerergebnissen |
-| `Denied_permission_does_not_run_the_tool` | Bei verweigerter Freigabe läuft das Werkzeug nicht |
-| `Stops_at_max_turns` | Bei `MaxTurns` ist Schluss |
+| `Executes_tool_and_feeds_result_back` | The tool runs and the result goes back to the model |
+| `Parallel_calls_are_answered_in_one_message` | Parallel calls are answered in one message |
+| `Unknown_tool_and_exceptions_become_error_results` | Unknown tools and exceptions become error results |
+| `Denied_permission_does_not_run_the_tool` | A denied tool does not run |
+| `Stops_at_max_turns` | The run ends at `MaxTurns` |
 
-## Starten
+## Run
 
 ```bash
 dotnet test
 ```
 
-Hello World mit einem echten Modell (braucht die Umgebungsvariable `ANTHROPIC_API_KEY`):
+Hello world with a real model (needs the environment variable `ANTHROPIC_API_KEY`):
 
 ```bash
-dotnet run --project src/Harness.Cli -- "Sag Hallo auf Deutsch"
+dotnet run --project src/Harness.Cli -- "Say hello"
 ```
 
 ## Roadmap
 
-| Meilenstein | Inhalt | Status |
+| Milestone | Content | Status |
 |---|---|---|
-| M0 – Grundgerüst | Nachrichtenmodell, `AgentLoop` mit parallelen Aufrufen, Fehlerbehandlung, Freigaben, `MaxTurns`, Ereignisstrom, Tests | fertig |
-| M1 – Erster echter Provider | `Harness.Providers.Anthropic` mit dem offiziellen C#-SDK, Streaming, Stop-Gründe `refusal` und `max_tokens`, Konsolen-Client | als Nächstes |
-| M2 – Werkzeuge und Freigaben | Schemas aus C#-Typen, Eingaben validieren, Datei- und Shell-Werkzeuge in einer Sandbox, Freigabe im Terminal | geplant |
-| M3 – Kontext | Token-Budget, Prompt-Caching, Verlauf verdichten | geplant |
-| M4 – Nachvollziehbarkeit | Läufe als JSONL aufzeichnen und abspielen, OpenTelemetry, kleine Evaluationssuite | geplant |
-| M5 – Mehrere Agenten | Unteragenten als Werkzeug, Einsatz im Snapmaker-Projekt | geplant |
+| M0 – Foundation | Message model, `AgentLoop` with parallel calls, error handling, permissions, `MaxTurns`, event stream, tests | done |
+| M1 – First real provider | `Harness.Providers.Anthropic` with the official C# SDK, streaming, stop reasons `refusal` and `max_tokens`, console client | in progress |
+| M2 – Tools and permissions | Schemas from C# types, input validation, file and shell tools in a sandbox, approval in the terminal | planned |
+| M3 – Context | Token budget, prompt caching, history compaction | planned |
+| M4 – Observability | Record and replay runs as JSONL, OpenTelemetry, small evaluation suite | planned |
+| M5 – Multiple agents | Sub-agents as tools, use in the Snapmaker project | planned |
 
 Details: [docs/roadmap.md](docs/roadmap.md).
 
-## Verlauf
+## History
 
-| Datum | Commit | Inhalt |
+| Date | Commit (original German message, translated) | Content |
 |---|---|---|
-| 10.11.2026 | M0: Agentenschleife mit Werkzeugen, Freigaben, Tests und Roadmap | Nachrichtenmodell, `AgentLoop`, Schnittstellen, 5 Tests, CI (12 Dateien, +970 Zeilen) |
+| 2026-11-10 | M0: agent loop with tools, permissions, tests and roadmap | Message model, `AgentLoop`, interfaces, 5 tests, CI (12 files, +970 lines) |
 
-## Anwendung
+## Use
 
-Die Harness ist die Grundlage für den Agenten in [SnapmakerPhysicalAI](https://github.com/KungFuBrot/SnapmakerPhysicalAI):
-Dort werden Maschinenbefehle als Werkzeuge registriert, und gefährliche Aktionen laufen über die Freigabe-Policy.
-Geplant sind dort (Phase 5) Werkzeuge wie `get_state`, `capture_image`, `plan_drawing`, `simulate_job` und
-`execute_job`, letzteres nur nach Freigabe durch den Menschen.
+The harness is the basis for the agent in [SnapmakerPhysicalAI](https://github.com/KungFuBrot/SnapmakerPhysicalAI):
+machine commands are registered there as tools, and dangerous actions go through the permission policy.
+Planned there (phase 5) are tools such as `get_state`, `capture_image`, `plan_drawing`, `simulate_job` and
+`execute_job`, the last one only after approval by a human.
